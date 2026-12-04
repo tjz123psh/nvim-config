@@ -13,7 +13,7 @@ return {
     { "<S-l>", "<cmd>BufferLineCycleNext<cr>", desc = "切换到下一个缓冲区" },
   },
   opts = function()
-    local SOLID_BG, SOLID_BG_ACTIVE = "#181825", "#1e1e2e"
+    local SOLID_BG, SOLID_BG_ACTIVE = "NONE", "NONE"
     local BORDER, ACCENT, MODIFIED, RED = "#7f849c", "#89b4fa", "#f9e2af", "#f38ba8"
 
     local highlights

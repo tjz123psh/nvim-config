@@ -8,9 +8,10 @@ return {
   opts = function()
     local ok, theme = pcall(require, "lualine.themes.catppuccin-mocha")
     if ok and type(theme) == "table" then
+      -- 主题里只有部分模式带 c 段；只改已有的，避免给 insert 之类凭空加半截 c。
       for _, mode in pairs(theme) do
-        if type(mode) == "table" then
-          mode.c = vim.tbl_extend("force", mode.c or {}, { bg = "#181825" })
+        if type(mode) == "table" and type(mode.c) == "table" then
+          mode.c.bg = "NONE"
         end
       end
     end

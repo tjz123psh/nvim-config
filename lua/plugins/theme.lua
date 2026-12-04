@@ -8,7 +8,7 @@ return {
 
   opts = {
     flavour = "mocha", -- 深色风味
-    transparent_background = true, -- kitty 终端已配 background_opacity，Neovim 不设背景色即可透出桌面
+    transparent_background = true, -- 终端（当前 Alacritty）已配 opacity，Neovim 不设背景色即可透出桌面
     term_colors = true, -- 让终端模拟器的颜色也匹配主题
 
     integrations = {
