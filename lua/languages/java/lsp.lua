@@ -135,10 +135,17 @@ local function launcher_jdk(installed)
 end
 
 function M.setup(opts)
+  -- 嵌入 VSCode 时由 redhat.java 提供 Java 语言服务；
+  -- 这里再起一份 jdtls 只会重复索引同一个工程（实测多占 1.1GB）。
+  if vim.g.vscode then
+    return
+  end
   local jdtls = require("jdtls")
   local data = vim.fn.stdpath("data")
   opts = vim.deepcopy(opts or {})
   opts.cmd = opts.cmd or { data .. "/mason/bin/jdtls" }
+  -- mason 的 jdtls 启动脚本写死了 -Xms1G（一启动就提交 1GB）；改成按需增长。
+  opts.cmd[#opts.cmd + 1] = "--jvm-arg=-Xms256m"
   opts.init_options = { bundles = bundles(data) }
   opts.capabilities = require("blink.cmp").get_lsp_capabilities(opts.capabilities)
   local installed = installed_jdks()
