@@ -21,6 +21,8 @@ return {
         { "<leader>b", group = "通用 · 缓冲区" },
         { "<leader>c", group = "LSP · 代码操作" },
         { "<leader>d", group = "DAP · 调试" },
+        { "<leader>g", group = "Git · 行内改动" },
+        { "<leader>x", group = "诊断 · 问题列表" },
         { "<leader>f", group = "通用 · 搜索" },
         { "<leader>h", group = "通用 · 速查/消息" },
         { "<leader>r", group = "LSP · 重命名" },

@@ -79,6 +79,11 @@ return {
       { "<leader>fp", "搜索项目" },
       { "<leader>fr", "最近打开的文件" },
       { "<leader>fc", "搜索 Neovim 配置" },
+      { "<leader>fs", "当前文件符号（大纲）" },
+      { "<leader>fS", "全项目符号搜索（类/函数）" },
+      { "<leader>xd", "诊断列表" },
+      { "<leader>gg", "lazygit" },
+      { "<leader>go", "浏览器打开当前文件" },
     },
   },
   {

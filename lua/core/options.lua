@@ -49,3 +49,10 @@ vim.o.confirm = true
 vim.o.cmdheight = 0
 
 vim.o.modeline = false -- 关闭 modeline，防止恶意文件执行任意命令
+
+-- 折叠：用 treesitter 结构折叠，文件默认全展开（foldlevel 高），需要时 za/zc 收起
+vim.o.foldmethod = "expr"
+vim.o.foldexpr = "v:lua.vim.treesitter.foldexpr()"
+vim.o.foldlevel = 99
+vim.o.foldlevelstart = 99
+vim.o.foldtext = ""
