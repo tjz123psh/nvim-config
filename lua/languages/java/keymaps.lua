@@ -6,7 +6,6 @@ function M.setup(bufnr)
   local function map(key, callback, desc, mode)
     vim.keymap.set(mode or "n", key, callback, { buffer = bufnr, silent = true, desc = desc })
   end
-  map("<leader>co", vim.lsp.buf.code_action, "Java 代码操作")
   map("<leader>ot", require("languages.shared.actions").organize_imports, "Java: 整理 import")
   map("<F5>", function()
     debug.scan(true)

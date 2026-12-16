@@ -10,7 +10,7 @@ return {
     keymap = {
       preset = "default",
       ["<CR>"] = { "accept", "fallback" }, -- 回车选中当前项
-      ["<Tab>"] = { "accept", "snippet_forward", "fallback" }, -- 选中补全或跳到下一片段占位符
+      ["<Tab>"] = { "snippet_forward", "fallback" }, -- 仅跳到下一片段占位符或回退给 neotab，确认补全统一用 Enter
       ["<S-Tab>"] = { "snippet_backward", "fallback" }, -- 跳到上一片段占位符
       ["<C-n>"] = { "select_next", "fallback" }, -- Ctrl+n 选择下一项
       ["<C-p>"] = { "select_prev", "fallback" }, -- Ctrl+p 选择上一项

@@ -12,6 +12,7 @@ return {
       opts = {
         timeout = 2500,
         stages = "fade_in_slide_out",
+        -- 透明主题下 Normal 无 bg，fade 阶段必须提供 RGB 基色以免触发 NotifyBackground 告警。
         background_colour = "#1e1e2e",
       },
       config = function(_, opts)

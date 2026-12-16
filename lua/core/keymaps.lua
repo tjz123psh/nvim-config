@@ -16,6 +16,11 @@ map("n", "<leader>vv", "<cmd>vsplit<cr>", { desc = "垂直切分窗口" })
 map("n", "<C-s>", "<cmd>write<cr>", { desc = "保存当前文件" })
 map("i", "<C-s>", "<C-o>:write<cr>", { desc = "保存当前文件（插入模式）" })
 map("i", "<C-CR>", "<Esc>o", { desc = "在下方新建空行，继续编辑" })
+
+-- 插入模式在常用断句标点处切分撤销块，兼顾英文标点与中文输入法。
+for _, ch in ipairs({ ",", ".", ";", ":", "!", "?", "，", "。", "；", "：", "！", "？" }) do
+  map("i", ch, ch .. "<C-g>u", { desc = "输入 " .. ch .. " 后断开撤销块" })
+end
 map("n", "<leader>ff", function()
   require("snacks").picker.files()
 end, { desc = "搜索文件名" })
@@ -35,6 +40,9 @@ map("n", "<leader>fp", "<cmd>Projects<cr>", { desc = "搜索项目" })
 map("n", "<leader>fr", function()
   require("snacks").picker.recent()
 end, { desc = "最近打开的文件" })
+map("n", "<leader>fu", function()
+  require("snacks").picker.undo()
+end, { desc = "搜索撤销历史" })
 map("n", "<leader>fs", function()
   require("snacks").picker.lsp_symbols()
 end, { desc = "当前文件符号（大纲）" })

@@ -148,9 +148,20 @@ end
 
 function M.setup()
   M.apply()
-  vim.defer_fn(M.apply, 1000)
+  local group = vim.api.nvim_create_augroup("PickerSkin", { clear = true })
+  vim.api.nvim_create_autocmd("UIEnter", {
+    group = group,
+    once = true,
+    callback = M.apply,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "VeryLazy",
+    once = true,
+    callback = M.apply,
+  })
   vim.api.nvim_create_autocmd("ColorScheme", {
-    group = vim.api.nvim_create_augroup("PickerSkin", { clear = true }),
+    group = group,
     callback = function()
       vim.schedule(M.apply)
     end,
