@@ -79,6 +79,9 @@ return {
       group = vim.api.nvim_create_augroup("treesitter_start", { clear = true }),
       pattern = opts.highlight_filetypes,
       callback = function(args)
+        if vim.b[args.buf].large_file then
+          return
+        end
         local ok = pcall(vim.treesitter.start, args.buf)
         if ok and opts.indent_filetypes[vim.bo[args.buf].filetype] then
           vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"

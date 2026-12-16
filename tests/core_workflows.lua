@@ -71,6 +71,90 @@ vim.cmd.CJKPunct()
 check(vim.g.cjk_punct ~= enabled, "punctuation toggle")
 vim.cmd.CJKPunct()
 
+-- 插入模式标点撤销断点：英文与中文标点都能切分撤销块，且保留 CJK 转换语义。
+fixture({ "" })
+press("ione, two<Esc>")
+vim.cmd("silent undo")
+check(vim.deep_equal(lines(), { "one," }), "comma creates insert undo breakpoint")
+fixture({ "" })
+vim.bo.filetype = "lua"
+press("i你好。再见<Esc>")
+check(vim.deep_equal(lines(), { "你好.再见" }), "CJK period converts in code buffer")
+vim.cmd("silent undo")
+check(vim.deep_equal(lines(), { "你好." }), "converted CJK punctuation keeps undo breakpoint")
+fixture({ "" })
+vim.bo.filetype = "markdown"
+press("i你好。再见<Esc>")
+check(vim.deep_equal(lines(), { "你好。再见" }), "markdown preserves fullwidth punctuation")
+vim.cmd("silent undo")
+check(vim.deep_equal(lines(), { "你好。" }), "markdown CJK punctuation creates undo breakpoint")
+
+local undo_calls = 0
+local prev_snacks = package.loaded.snacks
+package.loaded.snacks = {
+  picker = {
+    undo = function()
+      undo_calls = undo_calls + 1
+    end,
+  },
+}
+local fu_map = vim.fn.maparg("<leader>fu", "n", false, true)
+check(type(fu_map.callback) == "function", "leader fu maps to lazy undo picker callback")
+fu_map.callback()
+check(undo_calls == 1, "leader fu opens snacks undo picker")
+package.loaded.snacks = prev_snacks
+
+-- autopairs 普通换行断点：普通缓冲区前置 <C-g>u，已含断点或非普通缓冲区不重复/不注入。
+local break_seq = vim.api.nvim_replace_termcodes("<C-g>u", true, false, true)
+local already_broken = false
+local fake_npairs = {
+  setup = function() end,
+  autopairs_cr = function()
+    return already_broken and (break_seq .. "\r") or "\r"
+  end,
+}
+local prev_npairs = package.loaded["nvim-autopairs"]
+package.loaded["nvim-autopairs"] = fake_npairs
+local autopairs_spec = assert(loadfile("lua/plugins/autopairs.lua"))()
+autopairs_spec.config(autopairs_spec, autopairs_spec.opts)
+fixture({ "" })
+check(fake_npairs.autopairs_cr() == break_seq .. "\r", "autopairs CR prepends undo break in normal buffer")
+already_broken = true
+check(fake_npairs.autopairs_cr() == break_seq .. "\r", "autopairs CR avoids duplicate undo break")
+already_broken = false
+vim.bo.buftype = "prompt"
+check(fake_npairs.autopairs_cr() == "\r", "autopairs CR skips undo break in non-normal buffer")
+vim.bo.buftype = ""
+package.loaded["nvim-autopairs"] = prev_npairs
+
+-- 大文件豁免：> 512KB 文件关闭 Treesitter 与 foldmethod=expr，切回普通文件恢复折叠。
+require("core.options")
+local tmp_dir = vim.fn.tempname()
+vim.fn.mkdir(tmp_dir, "p")
+local big_lua = tmp_dir .. "/big.lua"
+local small_lua = tmp_dir .. "/small.lua"
+local big_lines = {}
+for i = 1, 22000 do
+  big_lines[i] = string.format("local item_%d = '0123456789abcdef'", i)
+end
+vim.fn.writefile(big_lines, big_lua)
+vim.fn.writefile({ "local ok = true" }, small_lua)
+vim.cmd.edit(vim.fn.fnameescape(big_lua))
+local big_buf = vim.api.nvim_get_current_buf()
+check(vim.b[big_buf].large_file == true, "large file marked on BufReadPre")
+check(vim.wo.foldmethod == "manual" and vim.wo.foldexpr == "0", "large file disables expr folding")
+check(vim.treesitter.highlighter.active[big_buf] == nil, "large file stops treesitter highlighter")
+vim.cmd.edit(vim.fn.fnameescape(small_lua))
+local small_buf = vim.api.nvim_get_current_buf()
+check(vim.b[small_buf].large_file == false, "normal file not marked as large")
+check(
+  vim.wo.foldmethod == "expr" and vim.wo.foldexpr == "v:lua.vim.treesitter.foldexpr()",
+  "switching back from large file restores treesitter folding"
+)
+vim.cmd("bwipeout! " .. big_buf)
+vim.cmd("bwipeout! " .. small_buf)
+vim.fn.delete(tmp_dir, "rf")
+
 local calls = {}
 local function record(name)
   return function(...)

@@ -56,3 +56,64 @@ vim.o.foldexpr = "v:lua.vim.treesitter.foldexpr()"
 vim.o.foldlevel = 99
 vim.o.foldlevelstart = 99
 vim.o.foldtext = ""
+
+-- 大文件（> 512KB）跳过 Treesitter 与表达式折叠，避免大日志/大 JSON 卡顿。
+local LARGE_FILE_BYTES = 512 * 1024
+
+local function path_is_large(path)
+  if not path or path == "" then
+    return false
+  end
+  local stat = vim.uv.fs_stat(path)
+  return stat ~= nil and stat.size > LARGE_FILE_BYTES
+end
+
+local function buffer_is_large(buf)
+  if vim.b[buf].large_file ~= nil then
+    return vim.b[buf].large_file
+  end
+  local large = path_is_large(vim.api.nvim_buf_get_name(buf))
+    or vim.api.nvim_buf_get_offset(buf, vim.api.nvim_buf_line_count(buf)) > LARGE_FILE_BYTES
+  vim.b[buf].large_file = large
+  return large
+end
+
+local large_file_group = vim.api.nvim_create_augroup("core_large_file", { clear = true })
+vim.api.nvim_create_autocmd("BufReadPre", {
+  group = large_file_group,
+  desc = "读取大文件前标记状态，跳过后续 Treesitter 挂载",
+  callback = function(ev)
+    local path = ev.file ~= "" and ev.file or vim.api.nvim_buf_get_name(ev.buf)
+    vim.b[ev.buf].large_file = path_is_large(path)
+  end,
+})
+vim.api.nvim_create_autocmd("FileType", {
+  group = large_file_group,
+  desc = "大文件关闭内置 ftplugin 启动的 Treesitter",
+  callback = function(ev)
+    if buffer_is_large(ev.buf) then
+      pcall(vim.treesitter.stop, ev.buf)
+    end
+  end,
+})
+vim.api.nvim_create_autocmd("BufWinEnter", {
+  group = large_file_group,
+  desc = "大文件在窗口禁用 foldmethod=expr，切回普通文件时恢复",
+  callback = function(ev)
+    local buf = ev.buf
+    local win = vim.api.nvim_get_current_win()
+    if vim.api.nvim_win_get_buf(win) ~= buf or vim.bo[buf].buftype ~= "" or vim.wo[win].diff then
+      return
+    end
+    if buffer_is_large(buf) then
+      pcall(vim.treesitter.stop, buf)
+      vim.wo[win].foldmethod = "manual"
+      vim.wo[win].foldexpr = "0"
+      vim.w[win].large_file_fold = true
+    elseif vim.w[win].large_file_fold then
+      vim.w[win].large_file_fold = nil
+      vim.wo[win].foldmethod = "expr"
+      vim.wo[win].foldexpr = "v:lua.vim.treesitter.foldexpr()"
+    end
+  end,
+})
