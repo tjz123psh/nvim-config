@@ -22,7 +22,13 @@ local buf = vim.api.nvim_get_current_buf()
 vim.api.nvim_buf_set_name(buf, "/tmp/nvim-language-actions-test-buffer.go")
 local uri = vim.uri_from_bufnr(buf)
 local active, results, resolve_action = {}, {}, nil
-local client = { id = 401, name = "test-lsp", offset_encoding = "utf-16" }
+local client = {
+  id = 401,
+  name = "test-lsp",
+  offset_encoding = "utf-16",
+  attached_buffers = {},
+  _enabled_capabilities = {},
+}
 function client:_provider_foreach() end
 function client:supports_method(method)
   return method ~= "codeAction/resolve" or resolve_action ~= nil
@@ -35,7 +41,16 @@ function client:request(method, action, callback, bufnr)
   callback(nil, resolve_action)
   return true, 1
 end
+function client:is_stopped()
+  return true
+end
+client.rpc = {
+  is_closing = function()
+    return true
+  end,
+}
 vim.lsp.get_clients = function(opts)
+  opts = opts or {}
   local found = {}
   for _, c in ipairs(active) do
     if (not opts.name or opts.name == c.name) and (not opts.bufnr or opts.bufnr == 0 or opts.bufnr == buf) then
