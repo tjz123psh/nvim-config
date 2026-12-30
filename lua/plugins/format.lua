@@ -5,7 +5,7 @@ return {
     local opts = require("languages").conform()
     local on_save = opts.format_on_save
     opts.format_on_save = function(buf)
-      if on_save[vim.bo[buf].filetype] == false then
+      if vim.b[buf].large_file or on_save[vim.bo[buf].filetype] == false then
         return nil
       end
       return { timeout_ms = 2000, lsp_format = "fallback" }
