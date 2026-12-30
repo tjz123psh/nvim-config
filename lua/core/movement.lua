@@ -57,7 +57,7 @@ local function move_visual_lines(direction)
   -- 可视态的旧标记尚未更新，直接记录当前选区及两端列。
   local anchor = vim.fn.getpos("v")
   local cursor = vim.fn.getpos(".")
-  local anchor_first = anchor[2] <= cursor[2]
+  local anchor_first = anchor[2] < cursor[2] or (anchor[2] == cursor[2] and anchor[3] <= cursor[3])
   local start_col = anchor_first and anchor[3] or cursor[3]
   local end_col = anchor_first and cursor[3] or anchor[3]
 
