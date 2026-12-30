@@ -46,10 +46,10 @@ return {
 
       map("n", "<leader>gs", gs.stage_hunk, "暂存当前改动块")
       map("n", "<leader>gr", gs.reset_hunk, "回退当前改动块")
-      map("v", "<leader>gs", function()
+      map("x", "<leader>gs", function()
         gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
       end, "暂存选中行")
-      map("v", "<leader>gr", function()
+      map("x", "<leader>gr", function()
         gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
       end, "回退选中行")
       map("n", "<leader>gS", gs.stage_buffer, "暂存整个文件")
