@@ -46,6 +46,20 @@ local function snapshot()
 end
 local before = snapshot()
 local spec = dofile(root .. "/lua/plugins/whichkey.lua")
+local has_backslash = false
+for _, trigger in ipairs(spec.opts.triggers) do
+  if trigger[1] == "\\" then
+    has_backslash = true
+  end
+end
+eq(has_backslash, false, "no dead localleader trigger")
+local has_grx = false
+for _, item in ipairs(spec.opts.spec) do
+  if item[1] == "grx" then
+    has_grx = true
+  end
+end
+eq(has_grx, true, "built-in CodeLens grx documented")
 require("which-key").setup(spec.opts)
 vim.api.nvim_exec_autocmds("VimEnter", {})
 assert(

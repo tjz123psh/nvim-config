@@ -53,6 +53,15 @@ vim.api.nvim_win_set_cursor(0, { 3, 1 })
 press("vkJ")
 check(vim.deep_equal(lines(), { "a", "d", "bb", "ccc" }), "reverse visual selection moves the intended lines")
 press("<Esc>")
+fixture({ "abcdef", "123456" })
+vim.api.nvim_win_set_cursor(0, { 1, 4 })
+press("vhhJ")
+check(vim.deep_equal(lines(), { "123456", "abcdef" }), "single-line reverse selection moves line down")
+check(
+  vim.fn.getpos("'<")[3] == 3 and vim.fn.getpos("'>")[3] == 5,
+  "single-line reverse selection keeps start column <= end column"
+)
+press("<Esc>")
 require("core.cjk_punct")
 fixture({ "，一", "二。", "三！" })
 vim.cmd("2CJKPunctFix")
@@ -167,6 +176,46 @@ check(
 vim.cmd("bwipeout! " .. big_buf)
 vim.cmd("bwipeout! " .. small_buf)
 vim.fn.delete(tmp_dir, "rf")
+
+-- large_file 同样豁免 conform 自动保存格式化；gitsigns 选区映射不占用 snippet Select 模式。
+do
+  local format_spec = assert(loadfile("lua/plugins/format.lua"))()
+  local conform_opts = format_spec.opts()
+  local fbuf = vim.api.nvim_create_buf(false, true)
+  vim.bo[fbuf].filetype = "lua"
+  check(conform_opts.format_on_save(fbuf) ~= nil, "normal lua buffer formats on save")
+  vim.b[fbuf].large_file = true
+  check(conform_opts.format_on_save(fbuf) == nil, "large file skips format_on_save")
+  vim.api.nvim_buf_delete(fbuf, { force = true })
+
+  local gs_spec = assert(loadfile("lua/plugins/gitsigns.lua"))()
+  local prev_gs = package.loaded.gitsigns
+  package.loaded.gitsigns = {
+    nav_hunk = function() end,
+    stage_hunk = function() end,
+    reset_hunk = function() end,
+    stage_buffer = function() end,
+    reset_buffer = function() end,
+    preview_hunk = function() end,
+    blame_line = function() end,
+    toggle_current_line_blame = function() end,
+    diffthis = function() end,
+    toggle_deleted = function() end,
+  }
+  local gbuf = vim.api.nvim_create_buf(false, true)
+  gs_spec.opts.on_attach(gbuf)
+  package.loaded.gitsigns = prev_gs
+  local x_lhs, s_lhs = {}, {}
+  for _, m in ipairs(vim.api.nvim_buf_get_keymap(gbuf, "x")) do
+    x_lhs[m.lhs] = true
+  end
+  for _, m in ipairs(vim.api.nvim_buf_get_keymap(gbuf, "s")) do
+    s_lhs[m.lhs] = true
+  end
+  check(x_lhs[" gs"] and x_lhs[" gr"], "gitsigns mounts gs/gr in visual mode")
+  check(not s_lhs[" gs"] and not s_lhs[" gr"], "gitsigns leaves snippet select mode clean")
+  vim.api.nvim_buf_delete(gbuf, { force = true })
+end
 
 -- 插入模式光标：保持矩形方块，保留替换下划线与终端默认闪烁方块。
 check(
