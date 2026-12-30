@@ -168,7 +168,7 @@ active = { { name = "jdtls", id = 403 } }
 actions.organize_imports()
 eq(organized, 1, "Java keeps jdtls enhanced organization")
 eq(last_params, nil, "Java does not take generic source action route")
-reset("rust")
+reset("go")
 -- 不因初始化时缺少静态 codeActionProvider 而漏绑键；实际能力留到按键时检测。
 client.server_capabilities = {}
 require("languages.shared.lsp")(client, buf)

@@ -44,7 +44,7 @@ checks = []
 def rpc(code):
     expr = "json_encode(luaeval(" + json.dumps(code, ensure_ascii=False) + "))"
     result = subprocess.run(["nvim", "--server", socket, "--remote-expr", expr],
-                            text=True, capture_output=True, timeout=5, env=env)
+                            text=True, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, env=env)
     if result.returncode:
         raise RuntimeError(result.stderr)
     return json.loads(result.stdout)
@@ -96,11 +96,6 @@ def fits():
 try:
     wait(lambda: Path(socket).exists() and rpc("vim.v.vim_did_enter == 1"), "Neovim real UI entered")
     run("vim.g.core_autosave=false; _G.core_errors={}; local old=vim.notify; vim.notify=function(msg,level,opts) if level==vim.log.levels.ERROR then table.insert(_G.core_errors,tostring(msg)) end; return old(msg,level,opts) end")
-    check(rpc("package.loaded['core.ui.reference']==nil"), "guide data stays unloaded until requested")
-    send(b" hk")
-    wait(lambda: rpc("vim.bo.filetype=='cheatsheet'"), "leader hk opens guide")
-    send(b"j\x04q")
-    wait(lambda: rpc("vim.bo.filetype~='cheatsheet'"), "guide scroll and close")
     for cols, rows in ((60,18),(80,24),(120,30),(160,50)):
         resize(cols, rows)
         run("_G.choice_count=0; vim.ui.select({'one','two','three'}, {prompt='Core choose'}, function(choice) _G.choice_count=_G.choice_count+1; _G.choice_value=choice end)")
@@ -120,10 +115,17 @@ try:
     wait(lambda: rpc("vim.fn.mode():sub(1,1)=='n'"), "input Esc leaves Insert mode")
     send(b"\x1b")
     wait(lambda: rpc("_G.input_done and _G.input_value==nil"), "input normal-mode Esc cancels")
-    run("_G.noice_done=false; vim.schedule(function() _G.noice_value=vim.fn.input('Core Noice: '); _G.noice_done=true end)")
-    wait(lambda: rpc("vim.fn.mode()=='c'"), "Noice input entered")
+    send(b":")
+    wait(lambda: rpc("vim.fn.mode()=='c'"), "native bottom cmdline entered")
+    check(rpc("not pcall(require, 'noice')"), "noice is removed")
     send(b"\x1b")
-    wait(lambda: rpc("_G.noice_done and _G.noice_value==''"), "Noice input cancels")
+    wait(lambda: rpc("vim.fn.mode():sub(1,1)=='n'"), "native bottom cmdline Esc cancels")
+    run("vim.notify('Core notify smoke', vim.log.levels.INFO, { title = 'Smoke' })")
+    wait(lambda: rpc("(function() for _,w in ipairs(vim.api.nvim_list_wins()) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='snacks_notif' then return true end end return false end)()"), "snacks notifier renders notification window")
+    run("require('snacks').notifier.show_history()")
+    wait(lambda: rpc("vim.bo.filetype=='snacks_notif_history'"), "snacks notifier history opens")
+    send(b"q")
+    wait(lambda: rpc("vim.bo.filetype~='snacks_notif_history'"), "snacks notifier history closes")
 
     search = base / 'grep'
     search.mkdir()
@@ -135,25 +137,33 @@ try:
         wait(fits, "grep layout remains inside resized screen")
         check(rpc("(function() local p=require('snacks').picker.get()[1]; return p.list.win:dim().height>=2 end)()"), "grep list retains more than one row")
     close_picker()
-    for skin in ('pink','soft','pink','soft'):
-        run("vim.cmd.PickerSkin('" + skin + "')")
     run("vim.cmd.colorscheme('catppuccin-mocha')")
     wait(lambda: rpc("vim.api.nvim_get_hl(0,{name='SnacksPickerBorder'}).fg==0x7f849c"), "soft border returns after ColorScheme")
 
     target = 'ZetaTarget90210' + base.name.replace('-', '')
     a, b = base/'project AlphaSource', base/('project ' + target)
-    for path in (a,b):
+    c = base/'unadded GitDir'
+    for path in (a, b, c):
         path.mkdir()
         (path/'pom.xml').write_text('<project/>\n')
-    run("require('core.projects.history').mirror(" + json.dumps(str(a)) + "); require('core.projects.history').mirror(" + json.dumps(str(b)) + "); vim.api.nvim_set_current_dir(" + json.dumps(str(a)) + "); vim.cmd.Projects()")
-    wait(lambda: picker().get('source')=='project-history', "project picker rendered")
+    run("vim.api.nvim_set_current_dir(" + json.dumps(str(c)) + "); vim.cmd.ProjectAdd(" + json.dumps(str(a)) + "); vim.cmd.ProjectAdd(" + json.dumps(str(b)) + "); vim.api.nvim_set_current_dir(" + json.dumps(str(a)) + "); vim.cmd.Projects()")
+    wait(lambda: picker().get('source')=='manual-projects', "project picker rendered")
+    check(rpc("not vim.tbl_contains(require('core.projects').list(), " + json.dumps(str(c)) + ")"), "unadded project directory stays excluded")
     send(target.encode())
     wait(lambda: picker().get('count')==1, "project filtering handles spaces")
     send(b"\r")
     wait(lambda: rpc("vim.fn.getcwd()==" + json.dumps(str(b))), "project confirmation changes cwd")
-    run("require('neo-tree.command').execute({action='show',source='filesystem',dir=" + json.dumps(str(b)) + "}); require('core.projects').switch(" + json.dumps(str(a)) + ")")
-    wait(lambda: rpc("(function() local found=false; require('neo-tree.sources.manager')._for_each_state('filesystem',function(s) if s.path==" + json.dumps(str(a)) + " then found=true end end); return found end)()"), "file tree follows project change")
-    run("require('neo-tree.command').execute({action='close'})")
+    run("vim.cmd.Projects()")
+    wait(lambda: picker().get('source')=='manual-projects' and picker().get('count')==2, "reopened manual project list has two entries")
+    send(b"\x18")
+    wait(lambda: picker().get('count')==1, "Ctrl-x removes current project entry inside picker")
+    close_picker()
+    run("require('snacks').explorer({ cwd = " + json.dumps(str(b)) + " })")
+    wait(lambda: rpc("#require('snacks').picker.get({source='explorer'})==1"), "snacks explorer opens")
+    run("require('core.projects').switch(" + json.dumps(str(a)) + ")")
+    wait(lambda: rpc("(function() local p=require('snacks').picker.get({source='explorer'})[1]; return p and p:cwd()==" + json.dumps(str(a)) + " end)()"), "file tree follows project change")
+    send(b" e")
+    wait(lambda: rpc("#require('snacks').picker.get({source='explorer'})==0"), "leader e closes snacks explorer")
     for path in (base/'one.txt',base/'two.txt'):
         path.write_text('original\n')
     run("vim.cmd('only!'); vim.cmd.edit(" + json.dumps(str(base/'one.txt')) + "); vim.cmd.vsplit(" + json.dumps(str(base/'two.txt')) + "); vim.cmd.BufDelete()")

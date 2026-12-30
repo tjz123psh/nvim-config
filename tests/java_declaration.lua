@@ -56,11 +56,11 @@ os.execute, io.popen = real_execute, real_popen
 eq(declaration.managed_lsp, { "jdtls", "spring-boot" }, "Java servers remain self-managed")
 eq(declaration.lsp, nil, "no generic Java LSP startup")
 eq(declaration.lsp_enabled, nil, "no new Java LSP gate")
-eq(declaration.dap, nil, "Java DAP remains wired by nvim-jdtls")
+eq(declaration.dap, nil, "no Java DAP declaration")
 eq(
   declaration.tools,
-  { "jdtls", "java-debug-adapter", "java-test", "vscode-spring-boot-tools", "google-java-format" },
-  "unchanged Mason tools"
+  { "jdtls", "vscode-spring-boot-tools", "google-java-format" },
+  "Mason tools without Java DAP/test"
 )
 eq(declaration.treesitter, { parsers = { "java" }, filetypes = { "java" }, indent = { "java" } }, "Java Treesitter")
 eq(declaration.formatters, { java = { "google-java-format" } }, "Java formatter")
@@ -96,17 +96,8 @@ eq(jdtls.opts, {
 eq(spring[1], "JavaHello/spring-boot.nvim", "same Spring plugin")
 eq(spring.ft, { "java", "yaml", "jproperties" }, "Spring filetype triggers")
 eq(spring.cmd, "SpringBoot", "Spring command trigger")
-eq(
-  declaration.commands.JavaRun.opts,
-  { desc = "保存并运行当前 Java 源码（支持终端输入）" },
-  "JavaRun options"
-)
-eq(
-  declaration.commands.SpringBootCreate.opts,
-  { desc = "Spring Boot 项目向导（官方 Initializr）" },
-  "SpringBootCreate options"
-)
-
+eq(declaration.commands, nil, "no removed Java/Spring commands")
+eq(declaration.keys, nil, "no removed global Java/Spring keys")
 local calls, selected_root = {}, nil
 local markers = { "pom.xml" }
 local launch = {
@@ -118,27 +109,12 @@ local launch = {
 }
 local rpc_error = { code = -32603 }
 local modules = {
-  ["languages.java.files"] = {
-    run = function()
-      calls.run = (calls.run or 0) + 1
-    end,
-    generate = function(kind)
-      calls.generated = kind
-    end,
-  },
-  ["languages.java.spring.wizard"] = {
-    create = function()
-      calls.wizard = (calls.wizard or 0) + 1
-    end,
-  },
-  ["languages.java.project"] = {
-    markers = markers,
-    root = function(buf)
+  ["languages.java.lsp"] = {
+    root_markers = markers,
+    project_root = function(buf)
       eq(buf, 19, "Spring build-root guard uses requested buffer")
       return selected_root
     end,
-  },
-  ["languages.java.lsp"] = {
     setup = function(opts)
       calls.lsp_opts = opts
     end,
@@ -162,32 +138,6 @@ local modules = {
 }
 _G.require = function(name)
   return assert(modules[name], "unexpected callback module: " .. name)
-end
-declaration.commands.JavaRun.callback({})
-declaration.commands.SpringBootCreate.callback({})
-eq(calls.run, 1, "JavaRun routes to Java files helper")
-eq(calls.wizard, 1, "SpringBootCreate routes to nested wizard")
-eq(#declaration.keys, 5, "only five existing global language keys")
-local expected_keys = {
-  ["<leader>Gc"] = "class",
-  ["<leader>Gi"] = "interface",
-  ["<leader>Ge"] = "enum",
-  ["<leader>Gr"] = "record",
-}
-local seen = {}
-for _, key in ipairs(declaration.keys) do
-  eq(key.mode or "n", "n", "global key normal mode")
-  eq(seen[key[1]], nil, "no duplicate global key")
-  seen[key[1]] = true
-  if key[1] == "<leader>sp" then
-    eq(key[2], "<cmd>SpringBootCreate<cr>", "Spring wizard global key")
-  else
-    local kind = assert(expected_keys[key[1]], "unexpected global key " .. key[1])
-    calls.generated = nil
-    key[2]()
-    eq(calls.generated, kind, "template callback captures " .. kind)
-    eq(key.desc, "生成: Java " .. kind, "template description")
-  end
 end
 jdtls.config(nil, jdtls.opts)
 eq(calls.lsp_opts == jdtls.opts, true, "JDTLS options forwarded unchanged")

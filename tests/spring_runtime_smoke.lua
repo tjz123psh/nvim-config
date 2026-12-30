@@ -3,7 +3,7 @@ local base = assert(vim.env.NVIM_JAVA_TEST_TMP)
 assert(base:match("^/tmp/nvim%-java%-"))
 assert(vim.fn.stdpath("data"):match("^/tmp/nvim%-java%-"))
 vim.o.columns, vim.o.lines = 180, 55
-local results, owned, old_clients = {}, {}, {}
+local results, old_clients = {}, {}
 for _, c in ipairs(vim.lsp.get_clients()) do
   old_clients[c.id] = true
 end
@@ -54,12 +54,6 @@ local function query(client, method, params, buf, predicate)
   end, method .. " returned expected Spring data: " .. vim.inspect(last_error), 65000)
   return found
 end
-local function press(key)
-  local map = vim.fn.maparg(key, "n", false, true)
-  check(type(map.callback) == "function", key .. " is configured")
-  map.callback()
-end
-local dap
 local ok, err = xpcall(function()
   local lombok = vim.fn.stdpath("data") .. "/mason/packages/jdtls/lombok.jar"
   check(vim.uv.fs_stat(lombok), "bundled Lombok available without installing anything")
@@ -98,24 +92,9 @@ public class App {
   public static void main(String[] args) { SpringApplication.run(App.class, args); }
 }]]
   )
-  local test_path = put(
-    "src/test/java/demo/AppTest.java",
-    [[package demo;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-class AppTest {
-  @Test void works() {
-    int actual = new Greeting().getName().length();
-    assertEquals(2, actual);
-  }
-}]]
-  )
   local buf = open(app)
   local java, boot = client_for(buf, "jdtls"), client_for(buf, "spring-boot")
   check(java.config.root_dir == base and boot.config.root_dir == base, "Java and Spring use same project root")
-  query(java, "workspace/executeCommand", { command = "vscode.java.resolveMainClass" }, buf, function(value)
-    return type(value) == "table" and #value == 1 and value[1].mainClass == "demo.App"
-  end)
   local line = vim.api.nvim_buf_get_lines(buf, 9, 10, false)[1]
   query(
     java,
@@ -155,110 +134,11 @@ class AppTest {
   check(completion ~= nil, "Spring property completion works")
   vim.api.nvim_buf_set_lines(properties, 0, -1, false, { "server.port=0", "server.address=127.0.0.1" })
   vim.cmd("write")
-
+  check(vim.fn.exists(":SpringBoot") == 2, "SpringBoot command available")
   open(app)
-  local terms = require("languages.java.terminal")
-  local app_term = terms.get(base, "spring", "demo.App")
-  owned[#owned + 1] = app_term
-  press("<leader>sr")
-  local port
-  wait(function()
-    port = (app_term._java_output or ""):match("Tomcat started on port (%d+)")
-    return port ~= nil
-  end, "Spring Boot launched on an isolated random port", 90000)
-  local response = vim
-    .system({ "curl", "--fail", "--silent", "--max-time", "5", "http://127.0.0.1:" .. port .. "/ping" }, { text = true })
-    :wait()
-  check(response.code == 0 and response.stdout == "ok", "running Spring endpoint returns expected response")
-
-  local test = open(test_path)
-  client_for(test, "jdtls")
-  vim.api.nvim_win_set_cursor(0, { 7, 0 })
-  local build = terms.get(base, "build")
-  owned[#owned + 1] = build
-  press("<leader>Jt")
-  wait(function()
-    return (build._java_output or ""):find("BUILD SUCCESS", 1, true) and not terms.busy(build)
-  end, "configured terminal JUnit test succeeds", 90000)
-  check((build._java_output or ""):find("Tests run: 1", 1, true), "only requested JUnit method ran")
-  check(app_term.id ~= build.id and terms.busy(app_term), "test terminal leaves running Spring app alone")
-
-  dap = require("languages.java.debug").ensure()
-  vim.api.nvim_set_current_buf(test)
-  vim.api.nvim_win_set_cursor(0, { 7, 0 })
-  dap.toggle_breakpoint()
-  press("<leader>Jg")
-  wait(function()
-    return dap.session() and dap.session().current_frame ~= nil
-  end, "JUnit DAP breakpoint hit", 60000)
-  check(dap.session().current_frame.line == 7, "JUnit debugger stopped at requested test line")
-  dap.continue()
-  wait(function()
-    return dap.session() == nil
-  end, "JUnit DAP completed", 30000)
-
-  vim.fn.chansend(app_term.job_id, string.char(3))
-  wait(function()
-    return not terms.busy(app_term)
-  end, "single application stopped before batch test")
-  put(
-    "src/main/java/demo/Worker.java",
-    [[package demo;
-public class Worker {
-  public static void main(String[] args) { org.springframework.boot.SpringApplication.run(App.class, args); }
-}]]
-  )
-  open(app)
-  local worker = terms.get(base, "spring", "demo.Worker")
-  owned[#owned + 1] = worker
-  local select = vim.ui.select
-  vim.ui.select = function(items, _, callback)
-    check(#items == 3, "two main classes plus batch option discovered")
-    callback(items[#items])
-  end
-  press("<leader>sr")
-  vim.ui.select = select
-  wait(function()
-    return (worker._java_output or ""):find("Started Worker", 1, true) ~= nil
-  end, "batch starts both Spring main classes in sequence", 90000)
-  local app_port = (app_term._java_output or ""):match("Tomcat started on port (%d+)")
-  local worker_port = (worker._java_output or ""):match("Tomcat started on port (%d+)")
-  check(
-    app_port and worker_port and app_port ~= worker_port and terms.busy(app_term) and terms.busy(worker),
-    "both isolated applications remain live on different ports"
-  )
-  local answer = vim
-    .system(
-      { "curl", "--fail", "--silent", "--max-time", "5", "http://127.0.0.1:" .. worker_port .. "/ping" },
-      { text = true }
-    )
-    :wait()
-  check(answer.code == 0 and answer.stdout == "ok", "selected second main serves the endpoint")
+  check(type(vim.fn.maparg("<leader>mb", "n", false, true).callback) == "function", "jdtls reimport key available")
+  check(vim.fn.maparg("<leader>sr", "n", false, true).callback == nil, "removed Spring runner key")
 end, debug.traceback)
-if dap and dap.session() then
-  dap.terminate()
-  vim.wait(3000, function()
-    return not dap.session()
-  end, 40)
-end
-for _, term in ipairs(owned) do
-  if term.job_id then
-    pcall(vim.fn.chansend, term.job_id, string.char(3))
-  end
-end
-vim.wait(5000, function()
-  for _, term in ipairs(owned) do
-    if require("languages.java.terminal").busy(term) then
-      return false
-    end
-  end
-  return true
-end, 40)
-for _, term in ipairs(owned) do
-  if term.job_id then
-    pcall(vim.fn.jobstop, term.job_id)
-  end
-end
 for _, c in ipairs(vim.lsp.get_clients()) do
   if not old_clients[c.id] then
     c:stop(true)

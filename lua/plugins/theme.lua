@@ -13,21 +13,15 @@ return {
 
     integrations = {
       treesitter = true, -- 语法高亮
-      render_markdown = true, -- Markdown 编辑区美化（不使用整行背景）
       native_lsp = { enabled = true }, -- LSP 语义高亮
       blink_cmp = true, -- 补全菜单 blink.cmp
       indent_blankline = { enabled = true }, -- 缩进线
       lualine = { enabled = true }, -- 状态栏
       alpha = true, -- 欢迎页
       mason = true, -- Mason UI
-      neotree = true, -- 文件树
-      noice = true, -- UI 美化
-      dap = true, -- 调试器
-      dap_ui = true, -- 调试界面
       which_key = true, -- 快捷键提示
       snacks = true,
       flash = true,
-      notify = true,
     },
   },
 

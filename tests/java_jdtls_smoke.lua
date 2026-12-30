@@ -69,11 +69,7 @@ local function project(name)
     },
     root_dir = dir,
     init_options = {
-      bundles = vim.fn.glob(
-        data .. "/mason/packages/java-debug-adapter/extension/server/com.microsoft.java.debug.plugin-*.jar",
-        false,
-        true
-      ),
+      bundles = {},
     },
     handlers = {
       ["workspace/executeClientCommand"] = function(_, params)
@@ -90,31 +86,6 @@ local function project(name)
     "jdtls init timeout"
   )
   assert(not client:is_stopped(), "jdtls stopped during init")
-  local found, last_error
-  local attempts = 0
-  local function fetch()
-    attempts = attempts + 1
-    require("languages.java.debug").fetch(buf, client, function()
-      return not client:is_stopped()
-    end, function(err, configs)
-      last_error = err
-      if configs and #configs > 0 then
-        found = configs
-      elseif attempts < 10 then
-        vim.defer_fn(fetch, 1000)
-      end
-    end)
-  end
-  fetch()
-  assert(
-    vim.wait(60000, function()
-      return found ~= nil
-    end, 50),
-    "main discovery timeout: " .. tostring(last_error)
-  )
-  assert(#found == 1 and found[1].mainClass == class, vim.inspect(found))
-  assert(found[1].cwd == dir and found[1].projectName == name, vim.inspect(found))
-  assert(type(found[1].javaExec) == "string" and #found[1].classPaths > 0, vim.inspect(found))
   local shared = require("languages.shared.actions")
   shared.organize_imports()
   assert(
@@ -159,8 +130,8 @@ local function project(name)
   end
   assert(vim.deep_equal(lines, vim.api.nvim_buf_get_lines(buf, 0, -1, false)), "canceling refactor changed buffer")
   results[#results + 1] = {
-    class = found[1].mainClass,
-    project = found[1].projectName,
+    class = class,
+    project = name,
     client = id,
     refactors = kinds,
     imports = "organized",

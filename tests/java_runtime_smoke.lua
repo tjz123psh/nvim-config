@@ -3,7 +3,7 @@ local base = assert(vim.env.NVIM_JAVA_TEST_TMP)
 assert(base:match("^/tmp/nvim%-java%-"))
 assert(vim.fn.stdpath("data"):match("^/tmp/nvim%-java%-"), "isolate Neovim data before running")
 vim.o.columns, vim.o.lines = 180, 55
-local old_clients, jobs, results = {}, {}, {}
+local old_clients, results = {}, {}
 for _, client in ipairs(vim.lsp.get_clients()) do
   old_clients[client.id] = true
 end
@@ -34,39 +34,14 @@ local function client_for(buf, name)
   end, name .. " initialized", 90000)
   return client
 end
-local function configs(buf, client)
-  local found, failure, attempts = nil, nil, 0
-  local function fetch()
-    attempts = attempts + 1
-    require("languages.java.debug").fetch(buf, client, function()
-      return not client:is_stopped()
-    end, function(err, list)
-      failure = err
-      if list and #list > 0 then
-        found = list
-      elseif attempts < 12 then
-        vim.defer_fn(fetch, 1000)
-      end
-    end)
-  end
-  fetch()
-  wait(function()
-    return found ~= nil
-  end, "current project main discovery: " .. tostring(failure), 60000)
-  return found
-end
 local function text(buf)
   return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 end
-local function press(key)
-  local map = vim.fn.maparg(key, "n", false, true)
-  check(type(map.callback) == "function", key .. " is a real buffer action")
-  map.callback()
-end
-local dap
 local ok, err = xpcall(function()
-  check(vim.fn.exists(":JavaRun") == 2 and vim.fn.exists(":SpringBootCreate") == 2, "global commands available")
-  check(not package.loaded["languages.java.spring.wizard"], "wizard stays unloaded at startup")
+  check(
+    vim.fn.exists(":JavaRun") == 0 and vim.fn.exists(":SpringBootCreate") == 0,
+    "removed JavaRun/SpringBootCreate commands"
+  )
   local first = put(
     "algorithm/Main.java",
     [[import java.util.Scanner;
@@ -84,8 +59,6 @@ public class Main {
   local ca = client_for(a, "jdtls")
   check(ca.config.root_dir == base .. "/algorithm", "standalone LSP root is file directory")
   check(#vim.lsp.get_clients({ name = "spring-boot" }) == 0, "algorithm has no Spring language server")
-  local mains = configs(a, ca)
-  check(mains[1].mainClass == "Main" and mains[1].cwd == ca.config.root_dir, "standalone main has own classpath")
   local source_line = vim.api.nvim_buf_get_lines(a, 4, 5, false)[1]
   local completion = ca:request_sync("textDocument/completion", {
     textDocument = { uri = vim.uri_from_bufnr(a) },
@@ -107,64 +80,11 @@ public class Main {
   local b = open(second)
   local cb = client_for(b, "jdtls")
   check(cb.id ~= ca.id and cb.config.root_dir == base .. "/other", "second project gets distinct client")
-  check(configs(b, cb)[1].cwd == cb.config.root_dir, "same-name class stays in second project")
   local empty = open(put("algorithm/Empty.java", ""))
   client_for(empty, "jdtls")
   check(text(empty) == "", "empty algorithm not filled with package")
-
-  open(first)
-  dap = require("languages.java.debug").ensure()
-  vim.api.nvim_win_set_cursor(0, { 7, 0 })
-  dap.toggle_breakpoint()
-  press("<F5>")
-  local term
-  wait(function()
-    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-      if vim.bo[buf].buftype == "terminal" and text(buf):find("INPUT_READY", 1, true) then
-        term = buf
-        return true
-      end
-    end
-    return false
-  end, "F5 launched Java with a real input terminal", 60000)
-  local job = assert(vim.b[term].terminal_job_id)
-  jobs[#jobs + 1] = job
-  vim.fn.chansend(job, "41\n")
-  wait(function()
-    return dap.session() and dap.session().current_frame ~= nil
-  end, "Java breakpoint hit")
-  local session = dap.session()
-  check(session.current_frame.line == 7, "breakpoint stopped at requested source line")
-  local value
-  session:request(
-    "evaluate",
-    { expression = "n", context = "watch", frameId = session.current_frame.id },
-    function(e, result)
-      if not e then
-        value = result.result
-      end
-    end
-  )
-  wait(function()
-    return value ~= nil
-  end, "debugger reads local variable")
-  check(value == "41", "debugger sees terminal input value")
-  dap.continue()
-  wait(function()
-    return text(term):find("RESULT=42", 1, true) ~= nil and not dap.session()
-  end, "debuggee continued and exited")
+  check(vim.fn.maparg("<F5>", "n", false, true).callback == nil, "Java F5 debug mapping removed")
 end, debug.traceback)
-if dap and dap.session() then
-  dap.terminate()
-  vim.wait(3000, function()
-    return dap.session() == nil
-  end, 30)
-end
-for _, job in ipairs(jobs) do
-  if vim.fn.jobwait({ job }, 0)[1] == -1 then
-    pcall(vim.fn.jobstop, job)
-  end
-end
 for _, client in ipairs(vim.lsp.get_clients()) do
   if not old_clients[client.id] then
     client:stop(true)

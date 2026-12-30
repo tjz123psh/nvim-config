@@ -6,10 +6,7 @@ M.names = {
   "cpp",
   "go",
   "java",
-  "rust",
   "lua",
-  "html",
-  "css",
   "json",
   "yaml",
   "xml",
@@ -29,7 +26,6 @@ local fields = {
   plugins = true,
   commands = true,
   keys = true,
-  dap = true,
   actions = true,
 }
 local definitions, initialized
@@ -40,10 +36,6 @@ local function all()
     for _, name in ipairs(M.names) do
       local value = require("languages." .. name)
       assert(type(value) == "table", "languages/" .. name .. "/init.lua must return a declaration")
-      for field, data in pairs(value) do
-        assert(fields[field], "unknown languages/" .. name .. " field: " .. field)
-        assert(type(data) == "table", "languages/" .. name .. "." .. field .. " must be a table")
-      end
       loaded[#loaded + 1] = { name = name, value = value }
     end
     definitions = loaded -- 只缓存完整结果，加载失败不能留下半份注册表。
@@ -137,10 +129,6 @@ function M.conform()
   }
 end
 
-function M.dap()
-  return { adapters = map("dap", "adapters"), configurations = map("dap", "configurations") }
-end
-
 function M.validate()
   local servers = map("lsp") -- 不执行工厂函数：Lua runtimepath 必须在 LSP 接入时才读取。
   for _, name in ipairs(list("managed_lsp")) do
@@ -149,14 +137,12 @@ function M.validate()
   for name, condition in pairs(M.lsp_enabled()) do
     assert(servers[name] ~= nil and type(condition) == "function", "invalid LSP condition: " .. name)
   end
-  local dap = M.dap()
-  for ft, configs in pairs(dap.configurations) do
-    for _, config in ipairs(configs) do
-      assert(dap.adapters[config.type], ft .. " uses undeclared DAP adapter: " .. tostring(config.type))
-    end
-  end
   local commands, keys = {}, {}
   for _, definition in ipairs(all()) do
+    for field, data in pairs(definition.value) do
+      assert(fields[field], "unknown languages/" .. definition.name .. " field: " .. field)
+      assert(type(data) == "table", "languages/" .. definition.name .. "." .. field .. " must be a table")
+    end
     for name, command in pairs(definition.value.commands or {}) do
       assert(not commands[name], "duplicate language command: " .. name)
       assert(type(command.callback) == "function" or type(command.callback) == "string", "invalid command: " .. name)

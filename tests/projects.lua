@@ -1,4 +1,4 @@
--- Isolated history fixtures; no user history or real plugin processes.
+-- Isolated manual project bookmark tests; no user state or external project plugins.
 local root = vim.fn.getcwd()
 package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 local base = assert(vim.env.NVIM_CORE_TEST_TMP)
@@ -6,31 +6,13 @@ assert(base:match("^/tmp/nvim%-"))
 assert(vim.fn.stdpath("state"):match("^/tmp/nvim%-"))
 vim.fn.mkdir(base, "p")
 vim.fn.mkdir(vim.fn.stdpath("state"), "p")
-local path = { historyfile = base .. "/plugin-history", create_scaffolding = function() end }
-local plugin = { session_projects = {}, recent_projects = { "untouched" } }
-plugin.get_recent_projects = function()
-  return plugin.session_projects
-end
-plugin.write_projects_to_history = function()
-  error("upstream truncating writer must never run")
-end
-package.loaded["project_nvim.utils.path"] = path
-package.loaded["project_nvim.utils.history"] = plugin
-local history = require("core.projects.history")
-if vim.env.NVIM_PROJECT_WRITER then
-  plugin.session_projects = { assert(vim.env.NVIM_PROJECT_WRITER) }
-  history.protect()
-  for _ = 1, 50 do
-    plugin.write_projects_to_history()
-  end
-  vim.cmd("qa!")
-  return
-end
+
 local count = 0
 local function check(value, label)
   assert(value, label)
   count = count + 1
 end
+
 local function directory(name, marker)
   local dir = base .. "/" .. name
   vim.fn.mkdir(dir, "p")
@@ -39,179 +21,140 @@ local function directory(name, marker)
   end
   return dir
 end
+
 local alpha = directory("alpha", "pom.xml")
 local beta = directory("space project", "build.gradle")
 local gamma = directory("gamma", "go.mod")
 local nested = directory("alpha/nested", "pom.xml")
-local own = vim.fn.stdpath("state") .. "/project-history.list"
-vim.fn.writefile({ alpha, beta }, own)
-vim.fn.writefile({ beta, gamma }, path.historyfile)
-plugin.session_projects = { alpha }
-check(vim.deep_equal(history.list(), { beta, gamma, alpha }), "three-source union preserves last occurrence order")
-check(vim.tbl_contains(vim.fn.readfile(own), gamma), "plugin-only entry mirrored to own file")
-check(vim.tbl_contains(vim.fn.readfile(path.historyfile), alpha), "own-only entry appended back")
-check(vim.deep_equal(plugin.recent_projects, { "untouched" }), "never assign upstream recent_projects")
-vim.fn.writefile({}, path.historyfile)
-check(#history.list() == 3 and #vim.fn.readfile(path.historyfile) == 3, "empty upstream history recovers from mirror")
-vim.fn.writefile({ base .. "/missing", alpha }, path.historyfile)
-check(not vim.tbl_contains(history.list(), base .. "/missing"), "missing disk-history path is not shown")
-history.mirror(nested)
-check(vim.tbl_contains(vim.fn.readfile(own), nested), "DirChanged mirror keeps recognized project")
-local marker_only = directory("darcs-only", "_darcs")
-history.mirror(marker_only)
-check(
-  not vim.tbl_contains(vim.fn.readfile(own), marker_only),
-  "mirror markers are not silently widened to plugin markers"
-)
+local transient = directory("unadded-dir", ".git")
 
-history.protect()
-local before = table.concat(vim.fn.readfile(path.historyfile), "\n")
-local extra = directory("extra")
-plugin.session_projects = { extra, extra }
-plugin.write_projects_to_history()
-local added = 0
-for _, line in ipairs(vim.fn.readfile(path.historyfile)) do
-  if line == extra then
-    added = added + 1
-  end
-end
-check(added == 1, "guard deduplicates before append")
-check(
-  table.concat(vim.fn.readfile(path.historyfile), "\n"):sub(1, #before) == before,
-  "guard preserves existing byte prefix"
-)
-local open = io.open
-io.open = function(file, mode)
-  if file == path.historyfile and mode == "a" then
-    return nil, "test write failure"
-  end
-  return open(file, mode)
-end
-before = table.concat(vim.fn.readfile(path.historyfile), "\n")
-plugin.session_projects = { directory("unwritable") }
-plugin.write_projects_to_history()
-io.open = open
-check(table.concat(vim.fn.readfile(path.historyfile), "\n") == before, "write failure never truncates")
-local recent = plugin.get_recent_projects
-plugin.get_recent_projects = function()
-  error("test invalid history")
-end
-plugin.write_projects_to_history()
-plugin.get_recent_projects = recent
-check(table.concat(vim.fn.readfile(path.historyfile), "\n") == before, "read/merge exception never truncates")
-
-local writers = {}
-for _, dir in ipairs({ directory("writer-one"), directory("writer-two") }) do
-  writers[#writers + 1] = {
-    dir = dir,
-    process = vim.system(
-      { vim.v.progpath, "-u", "NONE", "-i", "NONE", "-n", "--headless", "-l", root .. "/tests/projects.lua" },
-      {
-        cwd = root,
-        text = true,
-        timeout = 10000,
-        env = {
-          NVIM_CORE_TEST_TMP = base,
-          NVIM_PROJECT_WRITER = dir,
-          XDG_STATE_HOME = dir .. "/state",
-          XDG_CACHE_HOME = dir .. "/cache",
-        },
-      }
-    ),
-  }
-end
-local results = {}
-for _, job in ipairs(writers) do
-  results[#results + 1] = job.process:wait()
-end
-for i, result in ipairs(results) do
-  check(result.code == 0, "concurrent history writer: " .. tostring(result.stderr))
-  check(vim.tbl_contains(vim.fn.readfile(path.historyfile), writers[i].dir), "concurrent writer entry remains")
-end
-check(
-  table.concat(vim.fn.readfile(path.historyfile), "\n"):sub(1, #before) == before,
-  "concurrent append preserves previous history"
-)
-
-local calls, state = 0, { path = alpha }
-package.loaded["neo-tree.sources.manager"] = {
-  _for_each_state = function(_, fn)
-    fn(state)
-  end,
-  navigate = function(_, dir)
-    calls = calls + 1
-    state.path = dir
-  end,
-}
-local project = {
-  set_pwd = function(dir)
-    vim.api.nvim_set_current_dir(dir)
-    return true
-  end,
-}
-package.loaded["project_nvim.project"] = project
-package.loaded["project_nvim.config"] = { options = { ignore_lsp = {} } }
 local projects = require("core.projects")
 projects.setup()
-projects.setup()
-check(#vim.api.nvim_get_autocmds({ group = "ProjectHistoryMirror" }) == 1, "setup does not duplicate directory hooks")
-projects.patch()
-local wrapped = project.set_pwd
-projects.patch()
-check(project.set_pwd == wrapped, "patch does not wrap set_pwd twice")
-projects.switch(beta)
-check(vim.wait(1000, function()
-  return state.path == beta
-end, 10) and calls == 1, "shared tree refresh changes the root once")
+
+check(#vim.api.nvim_get_autocmds({ event = "DirChanged" }) == 0, "no automatic DirChanged tracking")
+vim.api.nvim_set_current_dir(transient)
+check(#projects.list() == 0, "entering git directory never auto-adds it to projects")
+
+check(not projects.add(base .. "/missing-dir"), "missing directory is rejected")
+check(projects.add(alpha .. "/"), "add strips trailing slash cleanly")
+check(not projects.add(alpha), "duplicate project is not added twice")
+check(projects.add(beta), "space-containing project adds cleanly")
+check(projects.add(nested), "nested project adds cleanly")
+
+local saved = projects.list()
+check(#saved == 3 and saved[1] == nested and saved[2] == beta and saved[3] == alpha, "newest manually added first")
+
+local vanished = directory("vanished")
+check(projects.add(vanished), "temporary directory added")
+vim.fn.delete(vanished, "rf")
+check(not vim.tbl_contains(projects.list(), vanished), "list skips removed directories on disk")
+local store_lines = vim.fn.readfile(vim.fn.stdpath("state") .. "/projects.list")
+check(vim.tbl_contains(store_lines, vanished), "listing does not erase unmounted/missing paths from disk")
+check(projects.remove(vanished), "remove can delete a path even if directory no longer exists")
+check(not projects.remove(vanished), "removing absent entry returns false")
+
+vim.api.nvim_set_current_dir(gamma)
+vim.cmd("ProjectAdd .")
+check(projects.list()[1] == gamma, "ProjectAdd accepts relative path and expands to cwd")
+vim.cmd("ProjectRemove " .. vim.fn.fnameescape(gamma))
+check(not vim.tbl_contains(projects.list(), gamma), "ProjectRemove deletes given path")
+
+local tree_calls = 0
+local fake_explorer = {
+  current_cwd = alpha,
+  cwd = function(self)
+    return self.current_cwd
+  end,
+  set_cwd = function(self, dir)
+    self.current_cwd = dir
+  end,
+  find = function()
+    tree_calls = tree_calls + 1
+  end,
+}
 
 local captured
 package.loaded.lazy = { load = function() end }
-local function capture_picker(opts)
-  captured = opts
-end
-local function directory_icon()
-  return "dir", "Directory"
-end
-package.loaded.snacks = { picker = { pick = capture_picker }, util = { icon = directory_icon } }
+package.loaded.snacks = {
+  picker = {
+    pick = function(opts)
+      captured = opts
+    end,
+    get = function(filter)
+      if filter and filter.source == "explorer" then
+        return { fake_explorer }
+      end
+      return {}
+    end,
+  },
+  util = {
+    icon = function()
+      return "dir", "Directory"
+    end,
+  },
+}
+
 vim.api.nvim_set_current_dir(nested)
-require("core.projects.picker").show()
-check(captured and captured.source == "project-history", "dedicated picker source")
-check(captured.layout.preset == "picker_compact", "project list keeps the compact preset")
-check(captured.layout.backdrop == 60, "project list keeps its backdrop")
+projects.show()
+check(captured and captured.source == "manual-projects", "dedicated manual picker source")
+check(captured.layout.preset == "picker_compact", "project list keeps compact preset")
+check(captured.layout.backdrop == 60, "project list keeps backdrop")
 local layout = captured.layout.layout
 check(
   layout.height == math.min(math.max(math.floor(vim.o.lines * 0.6), 8), vim.o.lines - 4),
-  "project box height follows the window, not the compact 40%"
+  "project box height follows window"
 )
-check(layout.height > math.floor(vim.o.lines * 0.4), "project box must be taller than the shared compact preset")
 local wide = math.min(160, math.floor(vim.o.columns * 0.8), vim.o.columns - 4)
-check(
-  layout.width >= wide and layout.width <= math.min(160, vim.o.columns - 4),
-  "project box is sized by the window, not by content"
-)
-check(layout.width > math.floor(vim.o.columns * 0.55), "project box must be wider than the shared compact preset")
-check(
-  captured.items[1].project_dir == nested and captured.items[1].project_current,
-  "longest matching root is pinned and marked"
-)
+check(layout.width >= wide and layout.width <= math.min(160, vim.o.columns - 4), "project box follows window width")
+
+local items = captured.finder()
+check(items[1].project_dir == nested and items[1].project_current, "longest matching root is pinned and marked")
+check(captured.win.input.keys["<C-x>"][1] == "remove_project", "picker input supports <C-x> remove")
+check(captured.win.list.keys["dd"] == "remove_project", "picker list supports dd remove")
+
 local closed = 0
 captured.confirm({
   close = function()
     closed = closed + 1
   end,
 }, nil)
-check(closed == 1 and vim.fn.getcwd() == nested, "empty confirmation closes without changing directory")
+check(closed == 1 and vim.fn.getcwd() == nested, "empty confirmation does not change cwd")
 captured.confirm({
   close = function()
     closed = closed + 1
   end,
 }, { project_dir = beta })
-check(vim.fn.getcwd() == beta and closed == 2, "space-containing project confirms through Lua API")
-check(
-  vim.wait(1000, function()
-    return state.path == beta
-  end, 10),
-  "tree follows confirmed project"
-)
-print("PASS " .. count .. " isolated project history/picker assertions")
+check(closed == 2 and vim.fn.getcwd() == beta, "space-containing project switches cwd cleanly")
+check(vim.wait(1000, function()
+  return fake_explorer.current_cwd == beta
+end, 10) and tree_calls == 1, "explorer follows confirmed project once")
+
+local refreshed = 0
+local fake_picker = {
+  selected = function()
+    return { { project_dir = beta } }
+  end,
+  refresh = function()
+    refreshed = refreshed + 1
+  end,
+  close = function()
+    closed = closed + 1
+  end,
+}
+captured.actions.remove_project(fake_picker)
+check(refreshed == 1 and not vim.tbl_contains(projects.list(), beta), "picker action removes project and refreshes")
+
+local remainder = projects.list()
+fake_picker.selected = function()
+  local targets = {}
+  for _, dir in ipairs(remainder) do
+    targets[#targets + 1] = { project_dir = dir }
+  end
+  return targets
+end
+local closes_before = closed
+captured.actions.remove_project(fake_picker)
+check(closed == closes_before + 1 and #projects.list() == 0, "removing last entries closes picker cleanly")
+
+print("PASS " .. count .. " isolated manual project assertions")
 vim.cmd("qa!")

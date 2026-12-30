@@ -18,8 +18,4 @@ vim.api.nvim_create_user_command("BufDelete", function(p)
   vim.cmd("bdelete" .. (buf and (" " .. buf) or ""))
 end, { nargs = "?", desc = "关闭缓冲区（保留分屏布局）" })
 
-vim.api.nvim_create_user_command("CheatSheet", function()
-  require("core.ui.cheatsheet").show()
-end, { desc = "快捷键速查浮窗" })
-
 require("core.projects").setup()

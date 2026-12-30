@@ -24,7 +24,6 @@ local function fixture(text)
   vim.o.equalprg, vim.o.lisp = "", false
 end
 require("core.keymaps")
-check(not package.loaded["core.ui.reference"], "global keys must not eagerly load the large guide")
 fixture({ "one", "  two", "    three", "four" })
 vim.api.nvim_win_set_cursor(0, { 2, 2 })
 press("3J")
@@ -89,7 +88,7 @@ check(vim.deep_equal(lines(), { "你好。再见" }), "markdown preserves fullwi
 vim.cmd("silent undo")
 check(vim.deep_equal(lines(), { "你好。" }), "markdown CJK punctuation creates undo breakpoint")
 
-local undo_calls = 0
+local undo_calls, hist_calls = 0, {}
 local prev_snacks = package.loaded.snacks
 package.loaded.snacks = {
   picker = {
@@ -97,11 +96,25 @@ package.loaded.snacks = {
       undo_calls = undo_calls + 1
     end,
   },
+  notifier = {
+    show_history = function(opts)
+      hist_calls[#hist_calls + 1] = opts or {}
+    end,
+  },
 }
 local fu_map = vim.fn.maparg("<leader>fu", "n", false, true)
 check(type(fu_map.callback) == "function", "leader fu maps to lazy undo picker callback")
 fu_map.callback()
 check(undo_calls == 1, "leader fu opens snacks undo picker")
+local he_map = vim.fn.maparg("<leader>he", "n", false, true)
+local hh_map = vim.fn.maparg("<leader>hh", "n", false, true)
+check(type(he_map.callback) == "function" and type(hh_map.callback) == "function", "leader he/hh map to callbacks")
+he_map.callback()
+hh_map.callback()
+check(
+  #hist_calls == 2 and hist_calls[1].filter == vim.log.levels.ERROR and hist_calls[2].filter == nil,
+  "leader he/hh open filtered and full snacks notifier history"
+)
 package.loaded.snacks = prev_snacks
 
 -- autopairs 普通换行断点：普通缓冲区前置 <C-g>u，已含断点或非普通缓冲区不重复/不注入。
@@ -154,6 +167,12 @@ check(
 vim.cmd("bwipeout! " .. big_buf)
 vim.cmd("bwipeout! " .. small_buf)
 vim.fn.delete(tmp_dir, "rf")
+
+-- 插入模式光标：保持矩形方块，保留替换下划线与终端默认闪烁方块。
+check(
+  vim.o.guicursor == "n-v-c-sm:block,i-ci-ve:block,r-cr-o:hor20,t:block-blinkon500-blinkoff500-TermCursor",
+  "insert mode uses block cursor"
+)
 
 local calls = {}
 local function record(name)
@@ -209,41 +228,6 @@ check(
   "terminal three remains adaptive"
 )
 check(term.opts.close_on_exit == false, "finished output is retained")
-
-calls = {}
-local dap = {}
-for _, name in ipairs({
-  "continue",
-  "toggle_breakpoint",
-  "step_over",
-  "step_into",
-  "step_out",
-  "run_last",
-  "list_breakpoints",
-  "set_breakpoint",
-  "clear_breakpoints",
-}) do
-  dap[name] = record(name)
-end
-package.loaded.dap = dap
-local debug = assert(loadfile("lua/plugins/dap/init.lua"))()
-local input = vim.fn.input
-vim.fn.input = function()
-  return ""
-end
-debug.keys[8][2]()
-debug.keys[9][2]()
-check(#calls == 0, "cancelled conditional/log breakpoints do nothing")
-vim.fn.input = function()
-  return "value"
-end
-for _, key in ipairs(debug.keys) do
-  key[2]()
-end
-vim.fn.input = input
-check(#calls == 10, "one action for each DAP key")
-check(calls[7].name == "list_breakpoints" and calls[7].args[1], "breakpoint list opens")
-check(calls[8].args[1] == "value" and calls[9].args[3] == "value", "conditional and logpoint arguments")
 
 -- Bootstrap failures preserve existing directories and never invoke rm.
 for _, scenario in ipairs({ "ready", "missing", "broken", "clone-failed", "rename-failed", "collision" }) do

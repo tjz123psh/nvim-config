@@ -44,7 +44,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
         for _, cmd in ipairs({ "LspInstall", "LspUninstall", "MasonToolsInstall", "MasonToolsUpdate" }) do
           assert(vim.fn.exists(":" .. cmd) == 2, cmd .. " command missing")
         end
-        for _, name in ipairs({ "clangd", "lua_ls", "gopls", "rust_analyzer", "lemminx" }) do
+        for _, name in ipairs({ "clangd", "lua_ls", "gopls", "lemminx" }) do
           assert(vim.lsp.is_enabled(name), name .. " no longer enabled")
         end
         manual = true
@@ -58,10 +58,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
           "lua-language-server",
           "jdtls",
           "gopls",
-          "rust-analyzer",
-          "html-lsp",
-          "css-lsp",
-          "json-lsp",
           "yaml-language-server",
           "marksman",
           "lemminx",

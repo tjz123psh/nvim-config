@@ -32,18 +32,44 @@ for name, kind in vim.fs.dir(root .. "/lua/languages") do
     check(names[name], "unregistered language folder: " .. name)
   end
 end
-check(#registry.tools() == 20, "same 20 deduplicated tools")
-check(#registry.names == 12, "twelve configured languages remain")
+check(#registry.tools() == 12, "same 12 deduplicated tools")
+check(#registry.names == 9, "nine configured languages remain")
 local ts = registry.treesitter()
-check(#ts.ensure_installed == 16, "sixteen retained/shared parsers")
-for _, name in ipairs({ "bash", "python", "vim", "javascript", "typescript", "vue", "svelte" }) do
+check(#ts.ensure_installed == 13, "thirteen retained/shared parsers")
+for _, name in ipairs({ "bash", "python", "vim", "javascript", "typescript", "vue", "svelte", "rust", "html", "css" }) do
   check(not names[name], name .. " is no longer registered")
   check(not vim.uv.fs_stat(root .. "/lua/languages/" .. name), name .. " directory removed")
 end
-for _, parser in ipairs({ "bash", "vim", "vimdoc", "javascript", "typescript", "tsx", "vue", "svelte" }) do
+for _, parser in ipairs({
+  "bash",
+  "vim",
+  "vimdoc",
+  "javascript",
+  "typescript",
+  "tsx",
+  "vue",
+  "svelte",
+  "css",
+  "scss",
+  "rust",
+}) do
   check(not vim.tbl_contains(ts.ensure_installed, parser), "removed parser declaration: " .. parser)
 end
-for _, ft in ipairs({ "bash", "sh", "vim", "javascript", "typescript", "typescriptreact", "vue", "svelte" }) do
+check(vim.tbl_contains(ts.ensure_installed, "html"), "markdown retains html parser for embedded tags")
+for _, ft in ipairs({
+  "bash",
+  "sh",
+  "vim",
+  "javascript",
+  "typescript",
+  "typescriptreact",
+  "vue",
+  "svelte",
+  "html",
+  "css",
+  "scss",
+  "rust",
+}) do
   check(not vim.tbl_contains(ts.highlight_filetypes, ft), "removed highlight declaration: " .. ft)
 end
 local servers = registry.servers()
@@ -52,26 +78,19 @@ check(
   "Lua libraries resolve only when consumed"
 )
 check(not servers.jdtls and not servers["spring-boot"], "custom Java servers never auto-started by generic LSP")
-local dap = registry.dap()
-check(
-  type(dap.adapters.codelldb) == "function" and type(dap.adapters.delve) == "function",
-  "deferred adapter callbacks"
-)
-check(
-  #dap.configurations.c == 2
-    and #dap.configurations.cpp == 3
-    and #dap.configurations.rust == 2
-    and #dap.configurations.go == 1,
-  "all debugger configurations preserved"
-)
+check(registry.dap == nil, "DAP helper removed from language registry")
+local c = require("languages.c")
+c.dap = {}
+check(not pcall(registry.validate), "reject removed dap field")
+c.dap = nil
 local java = require("languages.java")
 java.lsp = { jdtls = {} }
 check(not pcall(registry.validate), "reject duplicate manual server ownership")
 java.lsp = nil
-local rust = require("languages.rust")
-rust.lsp.clangd = { cmd = { "wrong" } }
+local go = require("languages.go")
+go.lsp.clangd = { cmd = { "wrong" } }
 check(not pcall(registry.validate), "reject conflicting shared server")
-rust.lsp.clangd = nil
+go.lsp.clangd = nil
 registry.setup()
 local hooks = vim.api.nvim_get_autocmds({ group = "language_options" })
 for _, hook in ipairs(hooks) do
@@ -79,11 +98,14 @@ for _, hook in ipairs(hooks) do
 end
 registry.setup()
 check(vim.deep_equal(hooks, vim.api.nvim_get_autocmds({ group = "language_options" })), "setup is idempotent")
-for _, command in ipairs({ "R", "JavaRun", "SpringBootCreate" }) do
+for _, command in ipairs({ "R" }) do
   check(vim.fn.exists(":" .. command) == 2, "command " .. command)
 end
-for _, key in ipairs({ "sp", "Gc", "Gi", "Ge", "Gr", "Mp", "Me", "Mc" }) do
-  check(vim.fn.maparg("<leader>" .. key, "n") ~= "", "key " .. key)
+for _, removed in ipairs({ "JavaRun", "SpringBootCreate" }) do
+  check(vim.fn.exists(":" .. removed) == 0, "removed command " .. removed)
+end
+for _, removed in ipairs({ "sp", "Gc", "Gi", "Ge", "Gr", "Mp", "Me", "Mc" }) do
+  check(vim.fn.maparg("<leader>" .. removed, "n") == "", "removed key " .. removed)
 end
 for _, sample in ipairs({ { "java", 4 }, { "lua", 2 }, { "c", 4 }, { "cpp", 4 } }) do
   vim.bo.filetype = sample[1]
@@ -94,11 +116,7 @@ check(vim.filetype.match({ filename = "x.mdx" }) == "markdown.mdx", "MDX alias")
 check(vim.filetype.match({ filename = "docker-compose.yml" }) == "yaml.docker-compose", "YAML alias")
 check(registry.conform().format_on_save.java == false, "Java save formatting policy preserved")
 check(
-  not package.loaded.dap
-    and not package.loaded.jdtls
-    and not package.loaded.spring_boot
-    and not package.loaded["languages.java.lsp"]
-    and not package.loaded["languages.java.spring.wizard"],
+  not package.loaded.jdtls and not package.loaded.spring_boot and not package.loaded["languages.java.lsp"],
   "registration does not load implementation/plugins"
 )
 package.loaded.languages = nil
@@ -107,8 +125,8 @@ independent.names = vim.tbl_filter(function(name)
   return name ~= "c" and name ~= "cpp"
 end, independent.names)
 check(
-  independent.validate() and independent.dap().adapters.codelldb ~= nil,
-  "Rust debugger independent from C/C++ registration"
+  independent.validate() and independent.servers().gopls ~= nil,
+  "Go configuration independent from C/C++ registration"
 )
 vim.api.nvim_get_runtime_file = original_runtime
 print("PASS " .. checks .. " language architecture assertions")

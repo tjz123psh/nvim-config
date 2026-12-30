@@ -93,7 +93,7 @@ return {
         end,
         offsets = {
           {
-            filetype = "neo-tree",
+            filetype = "snacks_layout_box",
             text = "文件树",
             highlight = "Directory",
             text_align = "left",

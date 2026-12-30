@@ -1,4 +1,4 @@
--- snacks.nvim：全机唯一的选择器 / 输入框提供者
+-- snacks.nvim：选择器 / 输入框 / 通知 / 文件树提供者
 local input_boxes = require("core.ui.input")
 
 return {
@@ -154,18 +154,31 @@ return {
         },
         sources = {
           grep = { layout = { preset = "grep_split" } },
+          explorer = {
+            layout = {
+              config = function(layout)
+                layout.layout.width = math.max(20, math.min(35, math.floor(vim.o.columns * 0.4)))
+                layout.layout.min_width = 20
+                return layout
+              end,
+            },
+          },
         },
         ui_select = true,
       },
 
-      notifier = { enabled = false },
+      notifier = {
+        enabled = true,
+        style = "compact",
+        timeout = 2500,
+      },
       dashboard = { enabled = false },
       terminal = { enabled = false },
       input = {
         enabled = true,
         win = { row = input_boxes.center_row, width = input_boxes.width },
       },
-      explorer = { enabled = false },
+      explorer = { enabled = true },
     },
   },
 }

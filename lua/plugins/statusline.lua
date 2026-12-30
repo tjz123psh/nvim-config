@@ -56,7 +56,6 @@ return {
         lualine_y = {},
         lualine_z = { "location" },
       },
-      extensions = { "neo-tree" },
     }
   end,
 }

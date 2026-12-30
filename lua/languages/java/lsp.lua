@@ -1,5 +1,49 @@
 local M = {}
-local project = require("languages.java.project")
+
+M.root_markers = { "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", ".project" }
+
+local function package_of(bufnr)
+  local ok, parser = pcall(vim.treesitter.get_parser, bufnr, "java")
+  if not ok or not parser then
+    return nil
+  end
+  local parsed = parser:parse()
+  local root = parsed and parsed[1] and parsed[1]:root()
+  if not root then
+    return nil
+  end
+  for child in root:iter_children() do
+    if child:type() == "package_declaration" then
+      for part in child:iter_children() do
+        if part:type() == "identifier" or part:type() == "scoped_identifier" then
+          return (vim.treesitter.get_node_text(part, bufnr):gsub("%s+", ""))
+        end
+      end
+    end
+  end
+end
+
+function M.project_root(bufnr)
+  return vim.fs.root(bufnr or 0, M.root_markers)
+end
+
+function M.source_root(file, package_name)
+  local dir = vim.fs.dirname(file)
+  if not package_name or package_name == "" then
+    return dir
+  end
+  local suffix = "/" .. package_name:gsub("%.", "/")
+  return dir:sub(-#suffix) == suffix and (dir:sub(1, -#suffix - 1):gsub("^$", "/")) or nil
+end
+
+function M.lsp_root(bufnr)
+  local file = vim.api.nvim_buf_get_name(bufnr)
+  local root = M.project_root(bufnr) or vim.fs.root(bufnr, { ".git" })
+  if not root then
+    root = M.source_root(file, package_of(bufnr)) or vim.fs.dirname(file)
+  end
+  return vim.uv.fs_realpath(root) or vim.fs.normalize(root)
+end
 
 -- 客户端级 handler 会盖掉上游转发：nil/异常/重新加载 bundles 必须按 RPC 契约返回。
 function M.execute_client_command(_, params, ctx)
@@ -14,28 +58,6 @@ function M.execute_client_command(_, params, ctx)
     return result == nil and vim.NIL or result
   end
   return params.command == "_java.reloadBundles.command" and {} or vim.NIL
-end
-
-local function bundles(data)
-  local result = {}
-  for _, pattern in ipairs({
-    "/mason/packages/java-debug-adapter/extension/server/com.microsoft.java.debug.plugin-*.jar",
-    "/mason/packages/java-test/extension/server/*.jar",
-  }) do
-    for _, jar in ipairs(vim.fn.glob(data .. pattern, false, true)) do
-      -- runner 和 jacoco agent 不能当 OSGi bundle 装；
-      -- 核心 asm 由 jdtls 自带（org.objectweb.asm_9.10.1.jar），重复会冲突，
-      -- 但 asm.commons / asm.tree 必须装：java-test 里的 jacoco.core 依赖它们。
-      if
-        not jar:match("runner%-jar%-with%-dependencies")
-        and not jar:match("jacocoagent")
-        and not jar:match("org%.objectweb%.asm_")
-      then
-        result[#result + 1] = jar
-      end
-    end
-  end
-  return vim.list_extend(result, require("spring_boot").java_extensions())
 end
 
 local JVM_ROOT = "/usr/lib/jvm"
@@ -146,7 +168,7 @@ function M.setup(opts)
   opts.cmd = opts.cmd or { data .. "/mason/bin/jdtls" }
   -- mason 的 jdtls 启动脚本写死了 -Xms1G（一启动就提交 1GB）；改成按需增长。
   opts.cmd[#opts.cmd + 1] = "--jvm-arg=-Xms256m"
-  opts.init_options = { bundles = bundles(data) }
+  opts.init_options = { bundles = require("spring_boot").java_extensions() }
   opts.capabilities = require("blink.cmp").get_lsp_capabilities(opts.capabilities)
   local installed = installed_jdks()
   -- 默认项目 JDK：JAVA_HOME 指的那个 > 本机最高版本。
@@ -182,7 +204,6 @@ function M.setup(opts)
     vim.lsp.semantic_tokens.enable(false, { bufnr = buf }) -- 保持 Treesitter 颜色，不被 Java/Spring token 来回覆盖。
     require("languages.shared.lsp")(client, buf)
   end
-  require("languages.java.ui").setup()
 
   local function start(buf)
     if not vim.api.nvim_buf_is_valid(buf) or vim.bo[buf].filetype ~= "java" or vim.api.nvim_buf_get_name(buf) == "" then
@@ -190,7 +211,7 @@ function M.setup(opts)
     end
     require("languages.java.keymaps").setup(buf)
     local config = vim.deepcopy(opts)
-    config.root_dir = project.lsp_root(buf)
+    config.root_dir = M.lsp_root(buf)
     local workspace = vim.fn.fnamemodify(config.root_dir, ":t") .. "-" .. vim.fn.sha256(config.root_dir):sub(1, 10)
     vim.list_extend(config.cmd, { "-data", data .. "/site/jdtls-workspace/" .. workspace })
     -- start_or_attach 本身会复用、重新附加或重启；无需另存一套 started_bufs 状态。
@@ -244,7 +265,7 @@ function M.setup(opts)
     group = group,
     pattern = "*.java",
     callback = function(event)
-      if project.root(event.buf) and #vim.lsp.get_clients({ bufnr = event.buf, name = "jdtls" }) > 0 then
+      if M.project_root(event.buf) and #vim.lsp.get_clients({ bufnr = event.buf, name = "jdtls" }) > 0 then
         vim.api.nvim_buf_call(event.buf, function()
           jdtls.compile("incremental")
         end)

@@ -112,35 +112,23 @@ local function snapshot()
     "mason.nvim",
     "mason-tool-installer.nvim",
     "snacks.nvim",
-    "noice.nvim",
-    "neo-tree.nvim",
     "bufferline.nvim",
     "sidekick.nvim",
   }) do
     result.plugin_options[name] = require("lazy.core.plugin").values(config.plugins[name], "opts", false)
   end
   result.diagnostics = vim.diagnostic.config()
-  result.dap = { adapters = require("dap").adapters, configurations = require("dap").configurations }
-  result.skins = {}
-  for _, skin in ipairs({ "soft", "pink" }) do
-    vim.cmd.PickerSkin(skin)
-    local highlights = {}
-    for _, name in ipairs({
-      "FloatBorder",
-      "FloatTitle",
-      "NormalFloat",
-      "SnacksPickerBorder",
-      "SnacksPickerListCursorLine",
-      "SnacksPickerMatch",
-      "SnacksInputBorder",
-      "NoiceCmdlinePopup",
-      "WizBorder",
-      "WizTitle",
-      "CheatSheetKey",
-    }) do
-      highlights[name] = vim.api.nvim_get_hl(0, { name = name })
-    end
-    result.skins[skin] = highlights
+  result.highlights = {}
+  for _, name in ipairs({
+    "FloatBorder",
+    "FloatTitle",
+    "NormalFloat",
+    "SnacksPickerBorder",
+    "SnacksPickerListCursorLine",
+    "SnacksPickerMatch",
+    "SnacksInputBorder",
+  }) do
+    result.highlights[name] = vim.api.nvim_get_hl(0, { name = name })
   end
   vim.fn.writefile({ vim.json.encode(normalize(result)) }, out)
   print("SNAPSHOT " .. #result.plugins .. " plugins; " .. vim.tbl_count(result.commands) .. " commands")
@@ -151,9 +139,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
     require("lazy").load({
       plugins = {
         "which-key.nvim",
-        "nvim-dap",
         "toggleterm.nvim",
-        "neo-tree.nvim",
         "alpha-nvim",
         "flash.nvim",
         "conform.nvim",

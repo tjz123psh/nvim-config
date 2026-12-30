@@ -10,11 +10,11 @@ local function eq(actual, expected, message)
   count = count + 1
 end
 local noop = function() end
-for _, key in ipairs({ "e", "j", "q", "F", "aa", "bd", "ff", "hk", "sp", "tt", "vh", "wq", "Gc", "Mp", "dl" }) do
+for _, key in ipairs({ "e", "j", "q", "F", "aa", "bd", "ff", "he", "tt", "vh", "wq" }) do
   vim.keymap.set("n", "<leader>" .. key, noop, { desc = "fixture " .. key })
 end
 local buffers = {}
-for _, ft in ipairs({ "java", "go", "rust", "c", "cpp", "lua", "markdown", "text" }) do
+for _, ft in ipairs({ "java", "go", "c", "cpp", "lua", "markdown", "text" }) do
   local b = vim.api.nvim_create_buf(true, false)
   buffers[ft] = b
   vim.bo[b].filetype = ft
@@ -22,10 +22,9 @@ for _, ft in ipairs({ "java", "go", "rust", "c", "cpp", "lua", "markdown", "text
     require("languages.shared.lsp")({}, b)
   end
   if ft == "java" then
-    for _, key in ipairs({ "Jr", "Jt", "ot", "Rv", "mc", "co", "sr" }) do
+    for _, key in ipairs({ "ot", "mb" }) do
       vim.keymap.set("n", "<leader>" .. key, noop, { buffer = b, desc = "fixture " .. key })
     end
-    vim.keymap.set("x", "<leader>Rv", noop, { buffer = b, desc = "fixture visual Rv" })
   end
 end
 local function snapshot()
@@ -63,15 +62,16 @@ local function label(t, key)
   local node = t:find(" " .. key)
   return node and node.desc or nil
 end
-for _, ft in ipairs({ "java", "go", "rust", "c", "cpp", "lua", "markdown", "text" }) do
+for _, ft in ipairs({ "java", "go", "c", "cpp", "lua", "markdown", "text" }) do
   local t = tree(ft)
   eq(label(t, "f"), "通用 · 搜索", ft .. " generic group")
-  eq(label(t, "d"), "DAP · 调试", ft .. " cross-language debugger")
-  eq(label(t, "s"), "Spring · 项目/运行", ft .. " global wizard remains visible")
-  eq(label(t, "G"), "Java · 代码生成", ft .. " global Java generator clearly labeled")
-  eq(label(t, "M"), "Markdown · 美化", ft .. " guarded global Markdown action labeled")
+  eq(label(t, "h"), "通用 · 消息历史", ft .. " notification history group")
+  eq(label(t, "d"), nil, ft .. " no removed DAP group")
+  eq(label(t, "s"), nil, ft .. " no removed Spring runner group")
+  eq(label(t, "G"), nil, ft .. " no removed Java generator group")
+  eq(label(t, "M"), nil, ft .. " no removed Markdown render group")
   eq(label(t, "F"), "格式化 · 当前文件", ft .. " formatting distinguished")
-  eq(label(t, "u"), nil, ft .. " empty Neovide group hidden")
+  eq(label(t, "u"), nil, ft .. " no removed Neovide group")
   local language_buffer = ft ~= "markdown" and ft ~= "text"
   eq(label(t, "o"), language_buffer and "整理 · 按语言" or nil, ft .. " shared organization scope")
   eq(label(t, "R"), language_buffer and "重构 · 按语言" or nil, ft .. " shared refactor scope")
@@ -87,37 +87,19 @@ end
 local java = tree("java")
 eq(label(java, "o"), "整理 · 按语言", "Java uses shared organization group")
 eq(label(java, "R"), "重构 · 按语言", "Java refactoring labeled")
-eq(label(java, "J"), "Java · 运行/测试/调试", "Java workflows distinct from generic DAP")
-eq(label(java, "Jr"), "fixture Jr", "single-file runner visible in Java menu")
+eq(label(java, "J"), nil, "no removed Java runner group")
+eq(label(java, "mb"), "fixture mb", "jdtls reimport visible in Java menu")
 eq(label(java, "m"), "Java · Maven/Gradle", "build tools not universal")
 eq(label(java, "c"), "LSP · 代码操作", "shared LSP action")
 eq(label(java, "r"), "LSP · 重命名", "shared rename")
 local visual = tree("java", "x")
 eq(label(visual, "R"), "重构 · 按语言", "visual Java refactoring labeled")
+eq(label(visual, "Rv"), nil, "removed Java direct extraction")
 eq(label(visual, "e"), nil, "no fabricated visual filetree action")
 eq(label(visual, "F"), nil, "no fabricated visual format action")
 eq(label(tree("go", "x"), "R"), "重构 · 按语言", "visual Go refactor group")
 eq(label(tree("go", "x"), "Rv"), nil, "Java direct extraction not fabricated for Go")
 eq(snapshot(), before, "real key mappings unchanged")
-vim.keymap.set("n", "<leader>uo", noop, { desc = "fixture Neovide opacity" })
-eq(label(tree("text"), "u"), "Neovide · 显示", "Neovide group follows real mapping")
-vim.keymap.del("n", "<leader>uo")
-local guide = require("core.ui.cheatsheet")
-guide.show()
-local guide_width = vim.api.nvim_win_get_width(0)
-local legend = false
-for _, line in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do
-  if line:find("菜单分类", 1, true) then
-    legend = true
-  end
-  if line:find("行操作", 1, true) then
-    break
-  end
-  if legend then
-    eq(vim.fn.strdisplaywidth(line) <= guide_width, true, "legend fits shortcut guide")
-  end
-end
-guide.show()
 print("PASS " .. count .. " which-key scope assertions")
 if vim.env.NVIM_MENU_PREVIEW == "1" then
   vim.api.nvim_set_current_buf(buffers["java"])

@@ -9,7 +9,3 @@ require("core")
 require("languages").setup()
 
 require("core.lazy")
-
-if vim.g.neovide then
-  require("core.ui.neovide")
-end

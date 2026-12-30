@@ -1,4 +1,4 @@
--- 在临时无依赖项目上验证 Go/Rust/C/C++ 的真实共享操作；禁止联网下载。
+-- 在临时无依赖项目上验证 Go/C/C++ 的真实共享操作；禁止联网下载。
 local base = assert(vim.env.NVIM_LANGUAGE_TEST_TMP, "set a fresh isolated temporary directory")
 assert(base:match("^/tmp/nvim%-language%-"), "isolated test directory required")
 local root = vim.fn.getcwd()
@@ -14,26 +14,6 @@ local specs = {
     cmd = { bin .. "gopls" },
     files = { ["go.mod"] = { "module example.com/language_actions", "go 1.20" } },
     source = { "package main", "import (", '  "os"', '  "fmt"', ")", "func main() {", "  fmt.Println(1 + 2)", "}" },
-  },
-  {
-    ft = "rust",
-    name = "rust_analyzer",
-    file = "src/main.rs",
-    cmd = { bin .. "rust-analyzer" },
-    files = {
-      ["Cargo.toml"] = { "[package]", 'name = "language_actions_probe"', 'version = "0.1.0"', 'edition = "2021"' },
-    },
-    settings = {
-      ["rust-analyzer"] = { checkOnSave = false, cargo = { offline = true }, procMacro = { enable = false } },
-    },
-    source = {
-      "use std::fmt::Debug;",
-      "use std::collections::HashMap;",
-      "fn main() {",
-      "  let value = 1 + 2;",
-      '  println!("{}", value);',
-      "}",
-    },
   },
   {
     ft = "c",
@@ -102,7 +82,7 @@ local ok, err = xpcall(function()
     vim.cmd.edit(vim.fn.fnameescape(file))
     vim.bo.filetype = spec.ft
     local buf = vim.api.nvim_get_current_buf()
-    local indexed = spec.ft ~= "rust"
+    local indexed = true
     local capabilities = vim.lsp.protocol.make_client_capabilities()
     capabilities.experimental = { serverStatusNotification = true }
     local id = vim.lsp.start({
@@ -242,5 +222,5 @@ vim.wait(5000, function()
 end, 20)
 print("LANGUAGE_ACTION_RESULTS=" .. vim.json.encode(reports))
 assert(ok, err)
-print("PASS real Go/Rust/C/C++ shared actions; all test clients stopped")
+print("PASS real Go/C/C++ shared actions; all test clients stopped")
 vim.cmd("qa!")
