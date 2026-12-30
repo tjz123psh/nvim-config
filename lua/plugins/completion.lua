@@ -25,6 +25,22 @@ return {
 
     snippets = { preset = "default" },
 
+    cmdline = {
+      keymap = {
+        preset = "cmdline",
+        ["<Left>"] = false, -- 保留方向键移动命令行光标
+        ["<Right>"] = false,
+      },
+      completion = {
+        list = { selection = { preselect = false, auto_insert = true } }, -- 不预选以免误改 :q/:wq，按 Tab/<C-n> 再逐项填入
+        menu = {
+          auto_show = function(ctx)
+            return ctx.mode == "cmdwin" or vim.fn.getcmdtype() == ":"
+          end,
+        },
+      },
+    },
+
     completion = {
       documentation = {
         auto_show = true,
