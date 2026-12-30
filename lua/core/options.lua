@@ -13,6 +13,7 @@ vim.o.number = true -- 显示行号
 vim.o.relativenumber = false -- 不显示相对行号，保持行号稳定易读
 vim.o.signcolumn = "yes" -- 始终显示左侧符号列（LSP 诊断图标、Git 标记等）
 vim.o.cursorline = true -- 高亮光标所在行
+vim.o.guicursor = "n-v-c-sm:block,i-ci-ve:block,r-cr-o:hor20,t:block-blinkon500-blinkoff500-TermCursor" -- 插入模式改用矩形方块光标，保留替换下划线与终端闪烁方块
 vim.o.termguicolors = true -- 启用真彩色（需要终端支持）
 vim.opt.fillchars:append({ eob = " " }) -- 文件末尾的 ~ 改成空格
 vim.o.scrolloff = 8 -- 光标上下保留上下文
