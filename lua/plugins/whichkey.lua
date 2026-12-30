@@ -6,7 +6,6 @@ return {
   opts = {
     triggers = {
       { "<leader>", mode = { "n", "v" } },
-      { "\\", mode = { "n", "v" } }, -- localleader
       { "g", mode = { "n", "v" } },
       { "[", mode = { "n", "v" } },
       { "]", mode = { "n", "v" } },
@@ -51,6 +50,7 @@ return {
       { "gra", desc = "代码操作（LSP）" },
       { "gri", desc = "跳转到实现（LSP）" },
       { "grt", desc = "跳转到类型定义（LSP）" },
+      { "grx", desc = "运行 CodeLens（LSP）" },
 
       { "[", group = "[ 前缀 —— 上一个" },
       { "[d", desc = "上一个诊断" },
